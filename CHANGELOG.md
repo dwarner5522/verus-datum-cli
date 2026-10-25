@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.2.1
+  * Updated jobs at the same block height are sent as clean jobs. They carry new merge mining data, and
+    ccminer kept hashing the old job until the next block, so merge-mined blocks it found were dropped by
+    the daemon
+  * The status log line shows how many chains are merge mined, at which difficulty, and how many
+    merge-mined blocks were submitted
+
 ### 1.2.0
   * Merge mining of PBaaS chains is reported: the `status` and `json` commands show how many chains the current
     work includes and the difficulty a share has to reach to count for the easiest of them

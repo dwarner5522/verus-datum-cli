@@ -187,10 +187,16 @@ if (config.statusInterval > 0) {
         if (!pool.stratumServer) return;
         var miners = stats.getMiners(pool.stratumServer.getStratumClients());
         var total = stats.getPoolHashrate(miners);
+        var found = stats.blocks.filter(function (block) {
+            return block.time >= stats.startTime;
+        });
+        var merged = found.filter(function (block) { return block.pbaasOnly; }).length;
+        var job = pool.jobManager && pool.jobManager.currentJob;
         logger.info('Status', total.online + ' miner(s) online, ' + Stratum.util.getReadableHashRateString(total.hashrate)
-            + ', ' + stats.totals.accepted + ' shares accepted, ' + stats.blocks.filter(function (block) {
-                return block.time >= stats.startTime;
-            }).length + ' block(s) found');
+            + ', ' + stats.totals.accepted + ' shares accepted, ' + (found.length - merged) + ' block(s) found'
+            + (merged ? ', ' + merged + ' merge-mined block(s) submitted' : '')
+            + (job ? ', merge mining ' + job.mergedChains + ' chain(s)'
+                + (job.mergedChains ? ' at difficulty ' + job.mergedDifficulty + ' (VRSC ' + job.difficulty + ')' : '') : ''));
     }, config.statusInterval * 1000).unref();
 }
 

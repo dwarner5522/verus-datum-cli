@@ -567,8 +567,9 @@ var runServerTest = function (done) {
                     delete template.mergeminebits;
                     miner.onJob = function (job) {
                         miner.onJob = null;
-                        check('miners get an updated job when the block template changes', function () {
-                            assert.strictEqual(job[7], false);
+                        check('miners get an updated job, as a clean job, when the block template changes', function () {
+                            // the merge mining data in it has changed, so the old job is useless for merged chains
+                            assert.strictEqual(job[7], true);
                             assert.notStrictEqual(job[3], util.reverseHex(new BlockTemplate('x', fixtures.template).merkleRoot));
                         });
                         blockCheck();
