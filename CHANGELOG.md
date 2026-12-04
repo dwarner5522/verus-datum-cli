@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.3.0
+  * VerusHash 2.3: block headers with solution version 9 or higher, which Verus v1.3 uses from
+    December 4, 2026 19:00 UTC, are hashed with VerusHash 2.3. Without it every share and block
+    mined on the new version is rejected. `hash2b3` is new
+  * The VerusHash sources are now those of VerusCoin/verushash-node with VerusHash 2.3, which match
+    the Verus daemon v1.3.0 (see native/verushash/README.md)
+
 ### 1.2.1
   * Updated jobs at the same block height are sent as clean jobs. They carry new merge mining data, and
     ccminer kept hashing the old job until the next block, so merge-mined blocks it found were dropped by

@@ -51,7 +51,8 @@ static napi_value init(napi_env env, napi_value exports)
         { "hash2",   verushash_v2 },    // VerusHash V2
         { "hash2b",  verushash_v2b },   // VerusHash V2B
         { "hash2b1", verushash_v2b1 },  // VerusHash V2B1
-        { "hash2b2", verushash_v2b2 },  // VerusHash V2B2
+        { "hash2b2", verushash_v2b2 },  // block hash: VerusHash V2.2, or V2.3 for solution version 9+
+        { "hash2b3", verushash_v2b3 },  // VerusHash V2.3
     };
 
     for (size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); i++) {

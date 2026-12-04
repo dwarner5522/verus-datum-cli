@@ -44,6 +44,23 @@ check('hashes of real mainnet block headers match the block hashes', function ()
     });
 });
 
+check('VerusHash 2.3 is used from solution version 9 on', function () {
+    var v9 = fixtures.blocks.filter(function (block) {
+        return Buffer.from(block.header, 'hex').readUInt32LE(143) >= 9;
+    });
+    assert.ok(v9.length >= 4, 'fixtures include blocks with solution version 9');
+    v9.forEach(function (block) {
+        // the same header claiming solution version 8 is hashed with 2.2 and no longer matches
+        var header = Buffer.from(block.header, 'hex');
+        header.writeUInt32LE(8, 143);
+        assert.notStrictEqual(util.reverseBuffer(vh.hash2b2(header)).toString('hex'), block.hash, 'block ' + block.height);
+    });
+    // hash2b3 always hashes with 2.3; a mined block without merge mining clean up gives the block hash
+    var header = Buffer.from(v9[0].header, 'hex');
+    assert.strictEqual(vh.hash2b3(Buffer.alloc(0)).length, 32);
+    assert.notStrictEqual(vh.hash2b3(header).toString('hex'), vh.hash2b1(header).toString('hex'));
+});
+
 check('hashing does not modify its input', function () {
     var header = Buffer.from(fixtures.blocks[1].header, 'hex');
     vh.hash2b2(header);
@@ -57,7 +74,7 @@ check('a header with tampered merge mining data is rejected', function () {
 });
 
 check('short and empty inputs are handled', function () {
-    ['hash', 'hash2', 'hash2b', 'hash2b1', 'hash2b2'].forEach(function (name) {
+    ['hash', 'hash2', 'hash2b', 'hash2b1', 'hash2b2', 'hash2b3'].forEach(function (name) {
         assert.strictEqual(vh[name](Buffer.alloc(0)).length, 32);
         assert.strictEqual(vh[name](Buffer.from('Test1234')).length, 32);
     });

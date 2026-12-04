@@ -1,36 +1,59 @@
 // Based on verushash.cc from https://github.com/VerusCoin/verushash-node
 // (hellcatz, Michael Toutonghi), reworked to be independent of the Node/V8
-// API version and of libsodium.
-#include <string.h>
+// API version and of libsodium. Only the portable (non AES-NI) code path is
+// built, so the result is the same on every CPU and on ARM.
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <new>
 #include <vector>
 
-#include "verus_hash.h"
+#include "crypto/verus_hash.h"
 #include "blake2b.h"
 #include "verushash_core.h"
 
-// The hashers are function local statics so their over-aligned buffers are
-// placed correctly and construction happens on first use.
+// The hashers keep an alignas(32) buffer, so they are placed in aligned memory.
+static CVerusHashV2 *create_hasher(int solutionVersion)
+{
+    void *mem = NULL;
+    if (posix_memalign(&mem, alignof(CVerusHashV2), sizeof(CVerusHashV2)) != 0 || mem == NULL)
+    {
+        fprintf(stderr, "failed to allocate VerusHash hasher\n");
+        abort();
+    }
+    return new (mem) CVerusHashV2(solutionVersion);
+}
+
 static CVerusHashV2 &hasher(int solutionVersion)
 {
-    static bool initialized = false;
-    if (!initialized)
+    static CVerusHashV2 *vh2, *vh2b1, *vh2b2, *vh2b3;
+    if (!vh2)
     {
         CVerusHash::init();
         CVerusHashV2::init();
-        initialized = true;
+        vh2 = create_hasher(SOLUTION_VERUSHHASH_V2);
+        vh2b1 = create_hasher(SOLUTION_VERUSHHASH_V2_1);
+        vh2b2 = create_hasher(SOLUTION_VERUSHHASH_V2_2);
+        vh2b3 = create_hasher(SOLUTION_VERUSHHASH_V2_3);
+        // the key descriptor is raw aligned storage; a garbage seed could skip the first key generation
+        verusclhash_descr *desc = vh2->vclh.gethasherdescription();
+        if (desc)
+            desc->seed.SetNull();
     }
 
-    static CVerusHashV2 vh2(SOLUTION_VERUSHHASH_V2);
-    static CVerusHashV2 vh2b1(SOLUTION_VERUSHHASH_V2_1);
-    static CVerusHashV2 vh2b2(SOLUTION_VERUSHHASH_V2_2);
+    if (solutionVersion >= SOLUTION_VERUSHHASH_V2_3) return *vh2b3;
+    if (solutionVersion >= SOLUTION_VERUSHHASH_V2_2) return *vh2b2;
+    if (solutionVersion >= SOLUTION_VERUSHHASH_V2_1) return *vh2b1;
+    return *vh2;
+}
 
-    switch (solutionVersion)
-    {
-        case SOLUTION_VERUSHHASH_V2_2: return vh2b2;
-        case SOLUTION_VERUSHHASH_V2_1: return vh2b1;
-        default: return vh2;
-    }
+static void finalize2b(int solutionVersion, unsigned char *out, const unsigned char *in, size_t len)
+{
+    CVerusHashV2 &vh = hasher(solutionVersion);
+    vh.Reset();
+    vh.Write(in, len);
+    vh.Finalize2b(out);
 }
 
 void verushash_v1(unsigned char *out, const unsigned char *in, size_t len)
@@ -49,18 +72,17 @@ void verushash_v2(unsigned char *out, const unsigned char *in, size_t len)
 
 void verushash_v2b(unsigned char *out, const unsigned char *in, size_t len)
 {
-    CVerusHashV2 &vh = hasher(SOLUTION_VERUSHHASH_V2);
-    vh.Reset();
-    vh.Write(in, len);
-    vh.Finalize2b(out);
+    finalize2b(SOLUTION_VERUSHHASH_V2, out, in, len);
 }
 
 void verushash_v2b1(unsigned char *out, const unsigned char *in, size_t len)
 {
-    CVerusHashV2 &vh = hasher(SOLUTION_VERUSHHASH_V2_1);
-    vh.Reset();
-    vh.Write(in, len);
-    vh.Finalize2b(out);
+    finalize2b(SOLUTION_VERUSHHASH_V2_1, out, in, len);
+}
+
+void verushash_v2b3(unsigned char *out, const unsigned char *in, size_t len)
+{
+    finalize2b(SOLUTION_VERUSHHASH_V2_3, out, in, len);
 }
 
 static const unsigned char BLAKE2Bpersonal[16] = { 'V','e','r','u','s','D','e','f','a','u','l','t','H','a','s','h' };
@@ -82,16 +104,21 @@ void verushash_v2b2(unsigned char *out, const unsigned char *in, size_t len)
     // work on a copy, non-canonical data may have to be cleared before hashing
     std::vector<unsigned char> copy(in, in + len);
     unsigned char *buff = copy.data();
+    int solutionVersion = SOLUTION_VERUSHHASH_V2_2;
 
-    // detect pbaas, validate and clear non-canonical data if needed
-    if (len >= SOLN_OFFSET + SOLN_HEADER_SIZE + SOLN_PBAAS_CID_SIZE + SOLN_PBAAS_PREHASH_SIZE)
+    if (len >= SOLN_OFFSET + 4)
     {
         unsigned char *solution = buff + SOLN_OFFSET;
         uint32_t sol_ver = (uint32_t)solution[0] | ((uint32_t)solution[1] << 8) |
                            ((uint32_t)solution[2] << 16) | ((uint32_t)solution[3] << 24);
-        const uint8_t numPBaaSHeaders = solution[5];
 
-        if (sol_ver > 6 && numPBaaSHeaders > 0)
+        // version 9 and above is VerusHash 2.3
+        if (sol_ver >= SOLUTION_VERUSHHASH_V2_3)
+            solutionVersion = SOLUTION_VERUSHHASH_V2_3;
+
+        // detect pbaas, validate and clear non-canonical data if needed
+        if (sol_ver > 6 && len >= SOLN_OFFSET + SOLN_HEADER_SIZE + SOLN_PBAAS_CID_SIZE + SOLN_PBAAS_PREHASH_SIZE &&
+            solution[5] > 0)
         {
             unsigned char preHeader[32 + 32 + 32 + 32 + 4 + 32 + 32] = { 0, };
 
@@ -140,8 +167,5 @@ void verushash_v2b2(unsigned char *out, const unsigned char *in, size_t len)
         }
     }
 
-    CVerusHashV2 &vh = hasher(SOLUTION_VERUSHHASH_V2_2);
-    vh.Reset();
-    vh.Write(buff, len);
-    vh.Finalize2b(out);
+    finalize2b(solutionVersion, out, buff, len);
 }

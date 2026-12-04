@@ -195,4 +195,6 @@ external dependency, the server as a whole is distributed under the GPL version 
 
 `native/verushash` is derived from [VerusCoin/verushash-node](https://github.com/VerusCoin/verushash-node)
 (VerusHash by Michael Toutonghi, Haraka by kste, CLHash by Daniel Lemire and Owen Kaser), reduced to the
-portable code path; see `native/verushash/LICENSE.verushash` and the headers of the source files.
+portable code path, with VerusHash 2.3 for solution version 9 and up (Verus v1.3); see
+`native/verushash/README.md`, `native/verushash/LICENSE.verushash` and the headers of the source files.
+`native/verushash/crypto/sse2neon.h` (MIT) comes from the Verus daemon and is only used on ARM.
