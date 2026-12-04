@@ -13,6 +13,10 @@ void verushash_v2b1(unsigned char *out, const unsigned char *in, size_t len);  /
 // daemon computes it: VerusHash 2.2, or 2.3 when the solution version is 9 or higher.
 // Handles PBaaS merge mined headers the same way the daemon does.
 void verushash_v2b2(unsigned char *out, const unsigned char *in, size_t len);
+// The block hash exactly as the Verus daemon v1.3.0 computes it (CBlockHeader::GetVerusV2Hash) for a
+// serialized VERUS_V2 header: merge mining data is only cleared when a PBaaS header in a valid
+// solution descriptor matches it, and a header that does not match is hashed as it is.
+void verushash_block(unsigned char *out, const unsigned char *in, size_t len);
 void verushash_v2b3(unsigned char *out, const unsigned char *in, size_t len);  // VerusHash 2.3
 
 #endif
